@@ -1,5 +1,95 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "0.0.0",
-  "patches": []
+  "version": "1.0.0",
+  "patches": [
+    {
+      "name": "Direct launch search engine apps",
+      "description": "Directly launches installed search engine apps (including patched/alternative apps and custom engines set to Default Browser) on both empty and typed queries, while respecting the 'Open results in search engine app' setting and long-press browser alternate.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.tk.quicksearch",
+          "name": "Quick Search",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#1A73E8",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.6",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Redirect WhatsApp to third-party client",
+      "description": "Redirects Quick Search's WhatsApp contact shortcuts and typed phone-number pill to a third-party WhatsApp client (default: Wupp) with automatic E.164 country-code normalization for local numbers. Leaves WhatsApp voice/video calls and WhatsApp Business unchanged.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.tk.quicksearch",
+          "name": "Quick Search",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#1A73E8",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.6",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "whatsappPackageName",
+          "title": "WhatsApp client package name",
+          "description": "Package name of the third-party WhatsApp client to open for WhatsApp chats (default: com.wupp.app).",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "com.wupp.app",
+          "values": {
+            "Wupp": "com.wupp.app"
+          }
+        },
+        {
+          "key": "allowUnsyncedContacts",
+          "title": "Allow unsynced contacts",
+          "description": "Enable the WhatsApp contact shortcut on all contacts with a phone number, even without synced official WhatsApp rows in Android Contacts.",
+          "required": true,
+          "type": "kotlin.Boolean",
+          "default": false,
+          "values": null
+        }
+      ]
+    }
+  ]
 }
