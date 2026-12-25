@@ -9,6 +9,8 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 
+import com.quicksearch.extension.config.PatchDebugLog;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -22,6 +24,7 @@ import java.util.Set;
  */
 @SuppressWarnings("unused")
 public final class DirectSearchLaunchExtension {
+    private static final String TAG = "SearchLaunch";
     private static final String PREFS_NAME = "user_app_preferences";
     private static final String KEY_SEARCH_RESULTS_USE_APP = "search_results_use_app";
 
@@ -31,10 +34,6 @@ public final class DirectSearchLaunchExtension {
     /**
      * When [query] is blank, launches the search engine's native app directly via its launcher
      * intent rather than opening a web/redirect URL in a browser.
-     *
-     * Checks [appPackages] first, then falls back to any installed non-browser app that claims
-     * [homeUrl] or the base origin of [urlTemplate] (supporting patched/alternative apps such as
-     * Morphe/ReVanced YouTube, YouTube Music, or third-party clients).
      */
     public static boolean tryLaunchEmptyQuery(
             Application context,
@@ -50,16 +49,21 @@ public final class DirectSearchLaunchExtension {
             return false;
         }
 
+        PatchDebugLog.log(context, TAG, "Empty-query launch: appPackages=" + appPackages
+                + ", homeUrl=" + homeUrl + ", template=" + urlTemplate);
+
         if (launchFirstInstalledPackage(context, appPackages)) {
             return true;
         }
 
         String candidateUrl = resolveEmptyQueryCandidateUrl(homeUrl, urlTemplate);
         if (candidateUrl == null || !isWebUrl(candidateUrl)) {
+            PatchDebugLog.log(context, TAG, "Empty-query: no candidate URL, falling back to browser");
             return false;
         }
 
         List<String> nonBrowserPackages = findNonBrowserPackages(context, candidateUrl);
+        PatchDebugLog.log(context, TAG, "Empty-query non-browser handlers for " + candidateUrl + ": " + nonBrowserPackages);
         if (launchFirstInstalledPackage(context, nonBrowserPackages)) {
             return true;
         }
@@ -70,11 +74,6 @@ public final class DirectSearchLaunchExtension {
     /**
      * Opens [url] in a native non-browser app when one is available, bypassing Android 12+
      * App Link verification failures via explicit package targeting.
-     *
-     * Resolution order:
-     * 1. Verified / user-default non-browser handler via FLAG_ACTIVITY_REQUIRE_NON_BROWSER (API 30+).
-     * 2. Installed packages from [preferredPackages] that resolve the URL intent.
-     * 3. Any installed non-browser package claiming the URL via queryIntentActivities.
      */
     public static boolean tryOpenUrlInNativeApp(
             Application context,
@@ -85,6 +84,7 @@ public final class DirectSearchLaunchExtension {
             return false;
         }
 
+        PatchDebugLog.log(context, TAG, "tryOpenUrlInNativeApp: url=" + url + ", preferred=" + preferredPackages);
         Uri uri = Uri.parse(url);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -94,6 +94,7 @@ public final class DirectSearchLaunchExtension {
                     Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER
             );
             if (tryStartActivity(context, nonBrowserIntent)) {
+                PatchDebugLog.log(context, TAG, "Opened via FLAG_ACTIVITY_REQUIRE_NON_BROWSER: " + url);
                 return true;
             }
         }
@@ -105,20 +106,14 @@ public final class DirectSearchLaunchExtension {
         }
 
         List<String> nonBrowserPackages = findNonBrowserPackages(context, url);
+        PatchDebugLog.log(context, TAG, "Non-browser fallback handlers: " + nonBrowserPackages);
         return tryOpenUrlInPackages(context, url, nonBrowserPackages);
     }
 
-    /**
-     * Overload without preferred packages (used by tryOpenInNativeApp and openWebUrl hooks).
-     */
     public static boolean tryOpenUrlInNativeApp(Application context, String url) {
         return tryOpenUrlInNativeApp(context, url, null);
     }
 
-    /**
-     * Custom search engine hook (only called when the engine is configured to "Default Browser").
-     * Respects Quick Search's "Open results in search engine app" setting.
-     */
     public static boolean tryOpenCustomSearchInNativeApp(
             Application context,
             String query,
@@ -132,9 +127,11 @@ public final class DirectSearchLaunchExtension {
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_SEARCH_RESULTS_USE_APP, true);
         if (!useApps) {
+            PatchDebugLog.log(context, TAG, "Custom search skipped (useApps=false): " + url);
             return false;
         }
 
+        PatchDebugLog.log(context, TAG, "Custom search: blank=" + (query == null || query.trim().isEmpty()) + ", url=" + url);
         if (query == null || query.trim().isEmpty()) {
             List<String> nonBrowserPackages = findNonBrowserPackages(context, url);
             if (launchFirstInstalledPackage(context, nonBrowserPackages)) {
@@ -163,6 +160,7 @@ public final class DirectSearchLaunchExtension {
                 if (launchIntent != null) {
                     launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     if (tryStartActivity(context, launchIntent)) {
+                        PatchDebugLog.log(context, TAG, "Launched package directly: " + pkg);
                         return true;
                     }
                 }
@@ -192,6 +190,7 @@ public final class DirectSearchLaunchExtension {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try {
                 if (intent.resolveActivity(pm) != null && tryStartActivity(context, intent)) {
+                    PatchDebugLog.log(context, TAG, "Opened URL in explicit package " + pkg + ": " + url);
                     return true;
                 }
             } catch (Exception ignored) {

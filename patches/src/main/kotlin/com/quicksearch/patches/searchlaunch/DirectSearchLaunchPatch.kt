@@ -14,6 +14,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.quicksearch.patches.settings.patchesSettingsBasePatch
 import com.quicksearch.patches.shared.Constants.COMPATIBILITY_QUICK_SEARCH
 
 private const val EXTENSION_CLASS =
@@ -28,6 +29,8 @@ val directSearchLaunchPatch = patch(
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_QUICK_SEARCH)
+
+    dependsOn(patchesSettingsBasePatch)
 
     extendWith("extensions/extension.mpe")
 

@@ -7,7 +7,8 @@ Morphe patches for [Quick Search](https://github.com/teja2495/quick-search).
 This repository provides custom [Morphe](https://morphe.software) patches for Quick Search (GitHub Releases APKs):
 
 1. **Direct launch search engine apps**: Restores direct native app launching when tapping search engine icons — both without a query (launching the app directly via its launcher intent) and with a typed query (using explicit package-targeted app intents to bypass Android 12+ App Link domain verification failures, including support for patched/alternative apps and custom search engines set to Default Browser), while respecting the *"Open results in search engine app"* setting and long-press browser alternate.
-2. **Redirect WhatsApp to third-party client**: Redirects Quick Search's WhatsApp contact shortcuts and typed phone-number quick-action pill to [Wupp](https://github.com/hanzalaramz/Wupp) (`com.wupp.app`) or another configured WhatsApp client package, with automatic E.164 country-code normalization for local contact numbers and an optional toggle to enable shortcuts for unsynced contacts.
+2. **Redirect WhatsApp to third-party client**: Redirects Quick Search's WhatsApp contact shortcuts, contact data intents, typed phone-number quick-action pill, and WhatsApp dynamic conversation shortcuts to [Wupp](https://github.com/hanzalaramz/Wupp) (`com.wupp.app`) or another selected WhatsApp client, with automatic E.164 country-code normalization for local numbers.
+3. **In-app Patches Settings menu** (*Settings → Patches*): Adds a native category in Quick Search's Settings screen where you can live-select your third-party WhatsApp client (preset, custom package, or installed-app picker), toggle *"Allow unsynced contacts"* across your full contact list, toggle WhatsApp app shortcut redirection, and enable **Debug mode** to view, copy, or share diagnostic logs.
 
 ### How to use these patches
 

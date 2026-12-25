@@ -106,6 +106,32 @@ internal object WidgetActionWhatsAppChatFingerprint : Fingerprint(
     ),
 )
 
+internal object ContactDataIntentLauncherFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    returnType = "Z",
+    parameters = listOf("Landroid/app/Application;", "Ljava/lang/Long;", "Ljava/lang/String;", "Ljava/lang/String;", "I"),
+    strings = listOf(
+        "android.intent.action.VIEW",
+        "content://com.android.contacts/data/",
+    ),
+)
+
+internal object LaunchStaticShortcutFingerprint : Fingerprint(
+    isStatic = true,
+    returnType = "Ljava/lang/String;",
+    parameters = listOf("Landroid/content/Context;", "L", "Z"),
+    strings = listOf(
+        "com.tk.quicksearch.action.LAUNCHER_APPS_SHORTCUT",
+        "com.tk.quicksearch.extra.LA_SHORTCUT_PACKAGE",
+        "com.tk.quicksearch.extra.LA_SHORTCUT_ID",
+    ),
+    filters = listOf(
+        methodCall(
+            smali = "Landroid/content/pm/LauncherApps;->startShortcut(Ljava/lang/String;Ljava/lang/String;Landroid/graphics/Rect;Landroid/os/Bundle;Landroid/os/UserHandle;)V",
+        ),
+    ),
+)
+
 internal object ContactButtonActionClinitFingerprint : Fingerprint(
     name = "<clinit>",
     accessFlags = listOf(AccessFlags.STATIC, AccessFlags.CONSTRUCTOR),
@@ -119,10 +145,49 @@ internal object ContactButtonActionClinitFingerprint : Fingerprint(
     ),
 )
 
-internal object ExtensionGetTargetPackageFingerprint : Fingerprint(
-    definingClass = "Lcom/quicksearch/extension/whatsapp/WhatsAppClientExtension;",
-    name = "getTargetPackageName",
+internal object ContactButtonResolverFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    returnType = "L",
+    parameters = listOf("L", "L", "Ljava/lang/String;", "Z"),
+    filters = listOf(
+        opcode(Opcode.IGET_BOOLEAN),
+        opcode(Opcode.IF_NEZ, MatchAfterImmediately()),
+        opcode(Opcode.IGET_BOOLEAN, MatchAfterImmediately()),
+        opcode(Opcode.IF_EQZ, MatchAfterImmediately()),
+        opcode(Opcode.IGET_OBJECT, MatchAfterImmediately()),
+    ),
+    custom = { method, _ ->
+        method.returnType == method.parameterTypes.firstOrNull()
+    },
+)
+
+internal object ContactActionHandleMethodFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("L", "L", "Z"),
+    strings = listOf(
+        "smsto:",
+        "ContactActionHandler",
+        "WhatsApp video call missing dataId",
+    ),
+)
+
+internal object ConfigDefaultWhatsAppPackageFingerprint : Fingerprint(
+    definingClass = "Lcom/quicksearch/extension/config/PatchConfig;",
+    name = "getDefaultWhatsAppPackageName",
     returnType = "Ljava/lang/String;",
+)
+
+internal object ConfigDefaultAllowUnsyncedFingerprint : Fingerprint(
+    definingClass = "Lcom/quicksearch/extension/config/PatchConfig;",
+    name = "getDefaultAllowUnsyncedContacts",
+    returnType = "Z",
+)
+
+internal object ConfigSyncContactActionProviderFingerprint : Fingerprint(
+    definingClass = "Lcom/quicksearch/extension/config/PatchConfig;",
+    name = "syncContactActionProviderBridge",
+    returnType = "V",
+    parameters = listOf("Ljava/lang/String;"),
 )
 
 internal object ExtensionTryFormatE164BridgeFingerprint : Fingerprint(
