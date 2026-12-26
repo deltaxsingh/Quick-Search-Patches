@@ -24,7 +24,7 @@ public final class PatchConfig {
 
     private static volatile boolean initialized = false;
     private static volatile String whatsAppPackageName = null;
-    private static volatile boolean allowUnsyncedContacts = false;
+    private static volatile boolean allowUnsyncedContacts = true;
     private static volatile boolean redirectWhatsAppShortcuts = true;
     private static volatile boolean debugMode = false;
     private static volatile Context appContext = null;
@@ -43,7 +43,7 @@ public final class PatchConfig {
      * Patched at patch-time via returnEarly(defaultBoolean).
      */
     public static boolean getDefaultAllowUnsyncedContacts() {
-        return false;
+        return true;
     }
 
     /**

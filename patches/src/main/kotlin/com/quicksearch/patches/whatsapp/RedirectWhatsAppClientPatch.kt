@@ -10,10 +10,12 @@ import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.util.addInstructionsAtControlFlowLabel
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.returnEarly
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
@@ -56,7 +58,7 @@ val redirectWhatsAppClientPatch = patch(
 
     val allowUnsyncedContacts by booleanOption(
         key = "allowUnsyncedContacts",
-        default = false,
+        default = true,
         title = "Allow unsynced contacts by default",
         description = "Default value for enabling WhatsApp shortcuts across all contacts with a phone number (can also be toggled live in Settings -> Patches).",
         required = true,
@@ -186,11 +188,18 @@ val redirectWhatsAppClientPatch = patch(
         // 9. Hook WidgetActionActivity.o WhatsAppMessage branch to use live openWhatsAppChat.
         patchWidgetWhatsAppChat(openChatSig)
 
-        // 10. Hook ContactButtonResolver.resolveForContact so toggling "Allow unsynced contacts"
+        // 10. Capture ContactInfo.contactMethods field before mutating ContactButtonResolver, then
+        //     hook ContactButtonResolver.resolveForContact so toggling "Allow unsynced contacts"
         //     in Settings -> Patches takes effect immediately at runtime across all contacts.
+        val contactMethodsField = ContactButtonResolverFingerprint.instructionMatches[4].fieldReference
         patchRuntimeAllowUnsyncedContacts()
 
-        // 11. Add lightweight Debug Mode logging on ContactActionHandler.handleContactMethod.
+        // 11. Add Debug Mode logging on ContactActionHandler.performContactButton so every contact
+        //     button tap logs requested vs. resolved action (including SMS/Call fallbacks) and
+        //     available contactMethods without spamming logs during UI rendering.
+        patchPerformContactButtonLogging(contactMethodsField)
+
+        // 12. Add lightweight Debug Mode logging on ContactActionHandler.handleContactMethod.
         val handleMethod = ContactActionHandleMethodFingerprint.method
         handleMethod.addInstructions(
             0,
@@ -356,6 +365,71 @@ private fun patchRuntimeAllowUnsyncedContacts() {
     )
 }
 
+private fun patchPerformContactButtonLogging(contactMethodsField: FieldReference) {
+    val resolverMethod = ContactButtonResolverFingerprint.method
+    val resolverSig = formatMethodSignature(resolverMethod)
+    val actionType = resolverMethod.parameterTypes[0].toString()
+    val contactInfoType = resolverMethod.parameterTypes[1].toString()
+
+    if (contactMethodsField.definingClass != contactInfoType || contactMethodsField.type != "Ljava/util/List;") {
+        throw PatchException(
+            "Unexpected contactMethods field reference: " +
+                "${contactMethodsField.definingClass}->${contactMethodsField.name}:${contactMethodsField.type}",
+        )
+    }
+
+    val handlerClass = mutableClassDefBy(ContactActionHandleMethodFingerprint.classDef.type)
+    val performContactButton = handlerClass.methods.firstOrNull { method ->
+        method.returnType == "V" &&
+            method.parameterTypes.size == 4 &&
+            method.parameterTypes.count { it == "Z" } == 2 &&
+            method.parameterTypes.contains(contactInfoType) &&
+            method.parameterTypes.contains(actionType) &&
+            method.implementation?.instructions?.any { insn ->
+                insn.opcode == Opcode.INVOKE_STATIC &&
+                    insn is ReferenceInstruction &&
+                    (insn.reference as? MethodReference)?.let { formatMethodSignature(it) == resolverSig } == true
+            } == true
+    } ?: throw PatchException(
+        "Could not locate ContactActionHandler.performContactButton in ${handlerClass.type}",
+    )
+
+    val insns = performContactButton.implementation?.instructions?.toList()
+        ?: throw PatchException("performContactButton has no implementation")
+    val invokeIdx = insns.indexOfFirst { insn ->
+        insn.opcode == Opcode.INVOKE_STATIC &&
+            insn is ReferenceInstruction &&
+            (insn.reference as? MethodReference)?.let { formatMethodSignature(it) == resolverSig } == true
+    }
+    val invokeInsn = insns.getOrNull(invokeIdx) as? FiveRegisterInstruction
+        ?: throw PatchException("Expected FiveRegisterInstruction for resolveForContact call in performContactButton")
+    val moveResultInsn = insns.getOrNull(invokeIdx + 1)
+    if (moveResultInsn == null || moveResultInsn.opcode != Opcode.MOVE_RESULT_OBJECT ||
+        moveResultInsn !is OneRegisterInstruction
+    ) {
+        throw PatchException("Expected move-result-object after resolveForContact call in performContactButton")
+    }
+
+    val actionReg = formatRegister(performContactButton, invokeInsn.registerC)
+    val contactInfoReg = formatRegister(performContactButton, invokeInsn.registerD)
+    val phoneReg = formatRegister(performContactButton, invokeInsn.registerE)
+    val isPrimaryReg = formatRegister(performContactButton, invokeInsn.registerF)
+    val destReg = formatRegister(performContactButton, moveResultInsn.registerA)
+
+    performContactButton.addInstructionsAtControlFlowLabel(
+        invokeIdx,
+        """
+            invoke-static {$actionReg, $contactInfoReg, $phoneReg, $isPrimaryReg}, $resolverSig
+            move-result-object t0
+            iget-object t1, $contactInfoReg, $contactInfoType->${contactMethodsField.name}:Ljava/util/List;
+            invoke-static {$actionReg, t0, $isPrimaryReg, t1}, $EXTENSION_CLASS->logContactButtonResolution(Ljava/lang/Object;Ljava/lang/Object;ZLjava/util/List;)V
+            move-object/from16 $destReg, t0
+        """,
+    )
+    performContactButton.removeInstruction(invokeIdx + 6)
+    performContactButton.removeInstruction(invokeIdx + 5)
+}
+
 private fun patchWidgetWhatsAppChat(openChatSig: String) {
     val widgetMethod = WidgetActionWhatsAppChatFingerprint.method
     val insns = widgetMethod.implementation?.instructions?.toList()
@@ -430,7 +504,7 @@ private fun patchWidgetWhatsAppChat(openChatSig: String) {
 }
 
 private fun replaceExactConstStringWithDynamicPackage(
-    method: app.morphe.patcher.util.proxy.mutableTypes.MutableMethod,
+    method: MutableMethod,
     target: String,
 ) {
     val insns = method.implementation?.instructions?.toList()
@@ -456,7 +530,7 @@ private fun replaceExactConstStringWithDynamicPackage(
 }
 
 private fun replaceConstStringAtIndexWithDynamicPackage(
-    method: app.morphe.patcher.util.proxy.mutableTypes.MutableMethod,
+    method: MutableMethod,
     index: Int,
     destReg: Int,
 ) {
@@ -468,6 +542,15 @@ private fun replaceConstStringAtIndexWithDynamicPackage(
         """,
     )
     method.removeInstruction(index + 2)
+}
+
+private fun formatRegister(method: MutableMethod, reg: Int): String {
+    val impl = method.implementation
+        ?: throw PatchException("Method ${method.definingClass}->${method.name} has no implementation")
+    val paramRegCount = (if (AccessFlags.STATIC.isSet(method.accessFlags)) 0 else 1) +
+        method.parameterTypes.sumOf { if (it == "J" || it == "D") 2 else 1 }
+    val firstParamReg = impl.registerCount - paramRegCount
+    return if (reg >= firstParamReg) "p${reg - firstParamReg}" else "v$reg"
 }
 
 private fun formatMethodSignature(ref: MethodReference): String =

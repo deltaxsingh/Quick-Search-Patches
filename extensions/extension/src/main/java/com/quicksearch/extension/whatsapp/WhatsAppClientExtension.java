@@ -10,6 +10,8 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.ContactsContract;
 
+import java.util.List;
+
 import com.quicksearch.extension.config.PatchConfig;
 import com.quicksearch.extension.config.PatchDebugLog;
 
@@ -236,6 +238,82 @@ public final class WhatsAppClientExtension {
      */
     public static void logContactAction(String source, String detail) {
         PatchDebugLog.log(TAG, source + ": " + detail);
+    }
+
+    /**
+     * Logs ContactActionHandler.performContactButton resolution when Debug Mode is enabled,
+     * including whether a WhatsApp action fell back to SMS/Call and the contact's synced methods.
+     */
+    public static void logContactButtonResolution(
+            Object requestedAction,
+            Object resolvedAction,
+            boolean isPrimary,
+            List<?> contactMethods
+    ) {
+        if (!PatchConfig.isDebugModeEnabled()) {
+            return;
+        }
+        String reqStr = String.valueOf(requestedAction);
+        String resStr = String.valueOf(resolvedAction);
+        boolean fellBack = !reqStr.equals(resStr);
+        StringBuilder sb = new StringBuilder();
+        sb.append("performContactButton: requested=").append(reqStr)
+                .append(", resolved=").append(resStr);
+        if (fellBack) {
+            sb.append(" [FALLBACK]");
+        }
+        sb.append(", isPrimary=").append(isPrimary)
+                .append(", allowUnsynced=").append(PatchConfig.isAllowUnsyncedContactsEnabled())
+                .append(", targetPkg=").append(PatchConfig.getWhatsAppPackageName())
+                .append(", methods=").append(summarizeContactMethods(contactMethods));
+        PatchDebugLog.log(TAG, sb.toString());
+    }
+
+    private static String summarizeContactMethods(List<?> methods) {
+        if (methods == null) {
+            return "null";
+        }
+        if (methods.isEmpty()) {
+            return "[]";
+        }
+        StringBuilder sb = new StringBuilder("[");
+        int max = Math.min(methods.size(), 12);
+        for (int i = 0; i < max; i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            Object item = methods.get(i);
+            if (item == null) {
+                sb.append("null");
+                continue;
+            }
+            String s = item.toString();
+            int paren = s.indexOf('(');
+            if (paren > 0) {
+                String typeName = s.substring(0, paren);
+                sb.append(typeName);
+                if ("CustomApp".equals(typeName)) {
+                    int pkgIdx = s.indexOf("packageName=");
+                    if (pkgIdx >= 0) {
+                        int start = pkgIdx + "packageName=".length();
+                        int end = s.indexOf(',', start);
+                        if (end < 0) {
+                            end = s.indexOf(')', start);
+                        }
+                        if (end > start) {
+                            sb.append('(').append(s, start, end).append(')');
+                        }
+                    }
+                }
+            } else {
+                sb.append(s);
+            }
+        }
+        if (methods.size() > max) {
+            sb.append(", +").append(methods.size() - max).append(" more");
+        }
+        sb.append(']');
+        return sb.toString();
     }
 
     /**
