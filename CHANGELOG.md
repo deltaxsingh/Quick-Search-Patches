@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/deltaxsingh/Quick-Search-Patches/compare/v1.1.0...v1.2.0) (2026-12-26)
+
+### ✨ New Features
+
+* default allowUnsyncedContacts to true and log contact button resolution ([dc03b63](https://github.com/deltaxsingh/Quick-Search-Patches/commit/dc03b633f02148ef74f20b456fbda94dd5141dad))
+
 ## [1.1.0](https://github.com/deltaxsingh/Quick-Search-Patches/compare/v1.0.0...v1.1.0) (2026-12-25)
 
 ### ✨ New Features
